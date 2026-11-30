@@ -2,13 +2,13 @@ module.exports = {
   expo: {
     name: 'ORTAK',
     slug: 'ortak-mobile',
-    version: '0.4.1',
+    version: '0.4.2',
     scheme: 'ortak',
     userInterfaceStyle: 'automatic',
     icon: './assets/icon.png',
     ios: {
       bundleIdentifier: 'com.tunayalc.ortak',
-      buildNumber: '6',
+      buildNumber: '7',
       supportsTablet: true,
       infoPlist: {
         CFBundleDevelopmentRegion: 'tr',
@@ -35,7 +35,7 @@ module.exports = {
     },
     android: {
       package: 'com.tunayalc.ortak',
-      versionCode: 6,
+      versionCode: 7,
       allowBackup: false,
       adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#D90F1C', monochromeImage: './assets/monochrome-icon.png' },
       permissions: ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'],

@@ -13,7 +13,7 @@ ORTAK, ücretsiz Oracle Ampere sunucusunda Caddy, FastAPI ve Ollama ile çalış
 - 27 Kasım 2026: odalarda her üye kendi adını ve yerini girer, yönetici yalnızca ağırlıkları seçer; kırmızı-beyaz tema (koyu modda nötr gri, kırmızı yalnızca vurgu), sadeleştirilmiş üç adımlı arayüz ve halka biçimli yeni simge `defa740` ile yayına alındı (API `sha256:faac7b0f…`, web `sha256:45b34849…`). Canlı CSS, favicon ve yeni metinler doğrulandı; geçici SSH kuralı eklenip silindi, 22. port yeniden kapalı.
 - iOS `0.4.0 (5)` App Store'da yayında olduğundan yeni sürüm `0.4.1 (6)` olarak yüklendi ve 27 Kasım'da incelemeye gönderildi. Android `0.4.1 (6)` imzasız AAB hazır.
 - 30 Kasım 2026: yöneticinin odaya bağlantıyı açmayacak kişileri ekleyip konumlarını girebilmesi (`/groups/add`, `/groups/place`; kayıtlı odada yalnızca ad ve ulaşım tutulur), "Konumum" düğmesinin yalnızca 1. kişide gösterilmesi, ilk açılışta dört adımlı "Nasıl kullanılır?" rehberi ve sadeleştirilmiş arayüz `8e1778a` ile yayına alındı (API `sha256:97aa488e…`, web `sha256:90864e0a…`). Canlıda `room_members_v1` yeteneği ve yeni metinler doğrulandı. Önceki ağ 22. portu engellediği için yayın, SSH'ye izin veren ağdan yapıldı; geçici `/32` SSH kuralı eklenip silindi, 22. portun yeniden kapandığı doğrulandı.
-- iOS `0.4.1 (6)` onaylandı ve otomatik yayına çıktı. Yeni arayüzü içeren `0.4.2 (7)` hazırlandı.
+- iOS `0.4.1 (6)` onaylandı ve otomatik yayına çıktı. Yeni arayüzü içeren `0.4.2 (7)` aynı gün yüklenip incelemeye gönderildi; Android `0.4.2 (7)` imzasız AAB hazır.
 
 ## 24 Kasım 2026: Etkinlik Türleri, Kişi Bazlı Ulaşım ve İlk Açılış Onayı
 

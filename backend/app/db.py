@@ -146,6 +146,9 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_saved_room_members_room ON saved_room_members(room_id);
             """
         )
+        member_columns = {row["name"] for row in conn.execute("PRAGMA table_info(saved_room_members)").fetchall()}
+        if "managed" not in member_columns:
+            conn.execute("ALTER TABLE saved_room_members ADD COLUMN managed INTEGER NOT NULL DEFAULT 0")
         columns = {
             row["name"]
             for row in conn.execute("PRAGMA table_info(place_candidates)").fetchall()

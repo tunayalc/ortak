@@ -115,7 +115,7 @@ def runtime_config(request: Request):
         "production": settings.production,
         "capabilities": {"conditions_v1": True, "plan_context_v1": True, "group_invites_v1": True,
                          "venue_types_v1": True, "travel_modes_v1": True,
-                         "place_search_v1": True, "rooms_v1": True},
+                         "place_search_v1": True, "rooms_v1": True, "room_members_v1": True},
         "csrf_token": request.session.get("csrf", "") if settings.production else "",
         "max_participants": settings.public_max_participants if settings.production else 12,
         "max_candidates": settings.public_max_candidates if settings.production else 12,

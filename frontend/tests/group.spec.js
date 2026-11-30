@@ -102,4 +102,48 @@ test('kişi satırında yer adıyla arama sonucu seçilir', async ({ page }) => 
   await expect(field).toHaveValue('39.773,32.79')
   await expect(page.getByText('Seçilen: Mogan Gölü (Gölbaşı/Ankara)')).toBeVisible()
   await expect(page.getByText('Google Maps', { exact: true })).toHaveCount(0)
+  // Only the first person can be the one at this device; the others have no "Konumum".
+  await expect(page.getByRole('button', { name: 'Konumum', exact: true })).toHaveCount(1)
+})
+
+test('oda: yönetici bağlantıyı açmayacak birini ekler, konumunu girer; kayıtta yalnızca adı kalır', async ({ page, browser }) => {
+  await acceptConsent(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Oda kur', exact: true }).click()
+  await page.getByLabel('Oda adı', { exact: true }).fill('Aile')
+  await page.getByRole('button', { name: 'Oda kur', exact: true }).last().click()
+  const link = await page.getByLabel('Oda bağlantısı', { exact: true }).inputValue()
+  const guest = await browser.newPage()
+  try {
+    await acceptConsent(guest)
+    await guest.goto(link)
+    await guest.getByLabel('Adınız', { exact: true }).fill('Ayşe')
+    await guest.getByRole('button', { name: 'Odaya katıl' }).click()
+    await guest.getByLabel('Başlangıç noktanız', { exact: true }).fill('39.92,32.85')
+    await guest.getByRole('button', { name: 'Ara', exact: true }).click()
+    await guest.getByRole('list', { name: 'Yer arama sonuçları' }).getByRole('button').first().click()
+    await guest.getByRole('button', { name: 'Başlangıç noktamı kaydet' }).click()
+    await expect(guest.getByText(/Başlangıç noktanız kaydedildi/)).toBeVisible()
+
+    await page.getByLabel('Bağlantıyı açmayacak birini ekleyin').fill('Babaanne')
+    await page.getByRole('button', { name: 'Kişi ekle' }).click()
+    await expect(page.getByText('Siz eklediniz')).toBeVisible()
+    // The host types the added person's point; their own device location is never offered for it.
+    const field = page.getByLabel('Babaanne nereden gelecek?', { exact: true })
+    await expect(page.locator('.room-member-place').getByRole('button', { name: 'Konumum', exact: true })).toHaveCount(0)
+    await field.fill('39.80,32.80')
+    await page.locator('.room-member-place').getByRole('button', { name: 'Ara', exact: true }).click()
+    await page.getByRole('list', { name: 'Yer arama sonuçları' }).getByRole('button').first().click()
+    await expect(page.getByText('Katılanlar (2/8) · Konum ekleyen: 2')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByLabel('Babaanne ağırlığı')).toBeVisible()
+
+    await page.getByText('Oda ayarları', { exact: true }).click()
+    await page.getByLabel('Sık buluşuyorsanız odayı kaydedin').fill('Aile')
+    await page.getByRole('button', { name: 'Odayı kaydet' }).click()
+    await page.getByRole('button', { name: 'Bu buluşmayı bitir' }).click()
+    await page.getByRole('button', { name: 'Aç', exact: true }).click()
+    // Next meeting: both names are back, no points; Babaanne's point is entered again.
+    await expect(page.getByText('Katılanlar (2/8) · Konum ekleyen: 0')).toBeVisible()
+    await expect(page.getByLabel('Babaanne nereden gelecek?', { exact: true })).toBeVisible()
+  } finally { await guest.close() }
 })

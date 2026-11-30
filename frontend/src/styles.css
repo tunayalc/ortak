@@ -1630,6 +1630,12 @@ a.primary, a.secondary { text-decoration: none; }
 .room-outdated { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--warning-bg); color: var(--warning-text); }
 .room-outdated p { margin: 0; }
 .room-more[open] { display: grid; gap: 12px; }
+.room-member > div .room-badge { justify-self: start; font-size: 11px; color: var(--secondary); }
+.room-member-place { padding: 8px 12px 4px; }
+.room-add { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 8px; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: 10px; }
+.room-add label { display: grid; gap: 6px; color: var(--secondary); }
+.room-add small { grid-column: 1 / -1; color: var(--muted); }
+@media (max-width: 760px) { .room-add { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {
   .step { padding: 18px 16px; border-radius: 14px; }
   .where-grid, .more-options .criteria-sliders, :root .more-options .result-filters { grid-template-columns: 1fr; }

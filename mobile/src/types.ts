@@ -61,7 +61,7 @@ export type Suggestion = {
   conditions?: UserConditions; questions?: string[];
 };
 export type FeedbackReason = 'incorrect_preferences' | 'unsafe_response' | 'other';
-export type Group = { seats: { token?:string; ready:boolean; name?:string; travel_mode?:TravelMode|null }[]; choices: { id:string; name:string; votes:number; provider:string; attributions:{provider:string}[] }[]; expires_in:number;
+export type Group = { seats: { token?:string; ready:boolean; name?:string; travel_mode?:TravelMode|null; managed?:boolean }[]; choices: { id:string; name:string; votes:number; provider:string; attributions:{provider:string}[] }[]; expires_in:number;
   room?: boolean; name?: string; saved?: boolean; join?: string | null; capacity?: number; owner_key?: string };
 export type RoomPoint = { lat: number; lng: number; label?: string; travel_mode?: TravelMode | null };
 export type PlaceResult = { name: string; address: string; lat: number; lng: number };

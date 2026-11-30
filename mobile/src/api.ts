@@ -3,7 +3,7 @@ import { normalizeWeights, participantWeights } from './domain';
 import type { PlanBrief, PlanInterpretation, PlanResult } from './planner';
 import { conditionLines, validateConditions } from './conditions';
 import type { UserConditions } from './types';
-import type { Group, PlaceResult, RoomPoint } from './types';
+import type { Group, PlaceResult, RoomPoint, TravelMode } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
@@ -83,6 +83,8 @@ export function createApi(baseUrl: string, send: typeof fetch = fetch, now = Dat
     openRoom: (key:string) => request<Group>('/groups/open', {key}),
     forgetRoom: (key:string) => request<void>('/groups/forget', {key}),
     removeMember: (seat:number) => request<Group>('/groups/remove', {seat}),
+    addMember: (name:string, travel_mode?:TravelMode|'') => request<Group>('/groups/add', {name, travel_mode: travel_mode || null}),
+    placeMember: (seat:number, location:{lat:number; lng:number}|null, travel_mode?:TravelMode|null) => request<Group>('/groups/place', {seat, location, travel_mode: travel_mode || null}),
     searchPlaces: (query:string) => request<PlaceResult[]>('/locations/search', {query: query.trim()}),
     groupBallot: (scenario_id:string, candidates:string[]) => request<Group>('/groups/ballot',{scenario_id,candidates}),
     connect,

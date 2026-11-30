@@ -4,7 +4,8 @@ Two kinds exist:
 
 * A fixed-size invite (kept for older app versions) has one private link per seat.
 * A room has one shareable join link. Whoever opens it takes a seat, writes a name and adds
-  a starting point; a private seat token on their device lets them change it later.
+  a starting point; a private seat token on their device lets them change it later. The host
+  can also add a person by name (someone without the link) and enters that person's point.
 
 A room can be saved for a group of friends who meet often. A saved room keeps only its name,
 the join link and each member's name and preferred travel mode; starting points, votes and
@@ -46,6 +47,7 @@ class Seat:
     vote: str | None = None
     name: str = ""
     travel_mode: str | None = None
+    managed: bool = False  # added by the host; no device holds a token, the host sets the point
 
     @classmethod
     def new(cls, **values):
@@ -127,7 +129,8 @@ def summary(group):
         return {**base, "seats": [{"token": s.token, "ready": s.location is not None} for s in group.seats]}
     return {**base, "room": True, "name": group.name, "saved": group.saved, "join": group.join,
             "capacity": get_settings().public_max_participants,
-            "seats": [{"name": s.name, "ready": s.location is not None, "travel_mode": s.travel_mode} for s in group.seats]}
+            "seats": [{"name": s.name, "ready": s.location is not None, "travel_mode": s.travel_mode, "managed": s.managed}
+                      for s in group.seats]}
 
 
 def clean_name(value: str | None, limit: int = 40) -> str:
@@ -153,8 +156,8 @@ def store_members(group: Group) -> None:
     with get_conn() as conn:
         conn.execute("DELETE FROM saved_room_members WHERE room_id = ?", (group.id,))
         conn.executemany(
-            "INSERT INTO saved_room_members (key_hash, room_id, position, name, travel_mode) VALUES (?, ?, ?, ?, ?)",
-            [(s.key, group.id, i, s.name, s.travel_mode) for i, s in enumerate(group.seats)],
+            "INSERT INTO saved_room_members (key_hash, room_id, position, name, travel_mode, managed) VALUES (?, ?, ?, ?, ?, ?)",
+            [(s.key, group.id, i, s.name, s.travel_mode, int(s.managed)) for i, s in enumerate(group.seats)],
         )
         conn.execute("UPDATE saved_rooms SET name = ?, updated_at = ? WHERE id = ?", (group.name, int(time.time()), group.id))
 
@@ -174,7 +177,7 @@ def load_saved(where: str, value: str) -> Group | None:
             raise HTTPException(429, "Grup kapasitesi aşıldı.")
         members = conn.execute("SELECT * FROM saved_room_members WHERE room_id = ? ORDER BY position", (row["id"],)).fetchall()
         conn.execute("UPDATE saved_rooms SET updated_at = ? WHERE id = ?", (int(time.time()), row["id"]))
-    group = Group(id=row["id"], seats=[Seat(key=m["key_hash"], name=m["name"], travel_mode=m["travel_mode"]) for m in members],
+    group = Group(id=row["id"], seats=[Seat(key=m["key_hash"], name=m["name"], travel_mode=m["travel_mode"], managed=bool(m["managed"])) for m in members],
                   expires=monotonic() + MEETING_SECONDS, room=True, name=row["name"], join_key=row["join_hash"], saved=True)
     groups[group.id] = group
     return group
@@ -330,6 +333,65 @@ async def remove(request: Request, body: SeatIndex):
     return summary(group)
 
 
+class NewMember(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    travel_mode: str | None = None
+
+    @field_validator("travel_mode")
+    @classmethod
+    def valid_mode(cls, value: str | None) -> str | None:
+        return check_mode(value)
+
+
+def open_seat_slot(group: Group) -> None:
+    if group.choices:
+        raise HTTPException(409, "Oylama başladı; odaya yeni kişi eklenemez.")
+    if len(group.seats) >= get_settings().public_max_participants:
+        raise HTTPException(409, "Oda dolu.")
+
+
+@router.post("/add")
+async def add_member(request: Request, body: NewMember):
+    """The host adds a person who will not open the link. A saved room keeps the name, never the point."""
+    group = require_room(request)
+    name = clean_name(body.name)
+    if not name:
+        raise HTTPException(422, "Kişinin adını yazın.")
+    open_seat_slot(group)
+    seat, _ = Seat.new(name=name, travel_mode=body.travel_mode, managed=True)  # the token is discarded
+    group.seats.append(seat)
+    store_members(group)
+    return summary(group)
+
+
+class MemberPlace(BaseModel):
+    seat: int = Field(ge=1, le=12)
+    location: Coordinate | None = None  # None clears the point
+    travel_mode: str | None = None
+
+    @field_validator("travel_mode")
+    @classmethod
+    def valid_mode(cls, value: str | None) -> str | None:
+        return check_mode(value)
+
+
+@router.post("/place")
+async def place_member(request: Request, body: MemberPlace):
+    """The host sets or clears the starting point of a person they added. Members set their own."""
+    group = require_room(request)
+    if body.seat > len(group.seats):
+        raise HTTPException(404, "Bu kişi odada yok.")
+    seat = group.seats[body.seat - 1]
+    if not seat.managed:
+        raise HTTPException(403, "Bu kişi konumunu kendisi ekler.")
+    if group.choices:
+        raise HTTPException(409, "Oylama sırasında başlangıç noktası değiştirilemez.")
+    seat.location = body.location
+    seat.travel_mode = body.travel_mode
+    store_members(group)
+    return summary(group)
+
+
 @router.post("/locations")
 async def locations(request: Request):
     group = require_group(request)
@@ -412,8 +474,7 @@ async def join(body: JoinRoom):
         raise HTTPException(404, "Oda bağlantısı geçersiz veya oda silinmiş.")
     if group.choices:
         raise HTTPException(409, "Oylama başladı; odaya yeni kişi katılamaz.")
-    if len(group.seats) >= get_settings().public_max_participants:
-        raise HTTPException(409, "Oda dolu.")
+    open_seat_slot(group)
     seat, token = Seat.new(name=name)
     group.seats.append(seat)
     store_members(group)

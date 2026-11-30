@@ -326,6 +326,7 @@ function LocationPanel({
                 </div>
                 {manual && <PlacePicker
                   label="Yer adı, link veya koordinat"
+                  allowLocate={index === 0}
                   value={participant.value}
                   place={participant.place}
                   disabled={Boolean(busy)}

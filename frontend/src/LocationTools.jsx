@@ -15,8 +15,9 @@ export function getDeviceLocation() {
   })
 }
 
-/** Text field for a starting point: type a place name and search, use the device location, or paste a link. */
-export function PlacePicker({ label, value, place, onChange, onPick, disabled, placeholder = 'Ankara Kalesi, Google Maps linki veya 39.92,32.85' }) {
+/** Text field for a starting point: type a place name and search, use the device location, or paste a link.
+ * The device location is offered only where it can be the user's own point (allowLocate). */
+export function PlacePicker({ label, value, place, onChange, onPick, disabled, allowLocate = true, placeholder = 'Ankara Kalesi, Google Maps linki veya 39.92,32.85' }) {
   const [results, setResults] = useState(null)
   const [working, setWorking] = useState('')
   const [notice, setNotice] = useState('')
@@ -44,9 +45,9 @@ export function PlacePicker({ label, value, place, onChange, onPick, disabled, p
       <button type="button" className="secondary" disabled={disabled || !!working || value.trim().length < 2} onClick={search}>
         {working === 'search' ? <Loader2 size={16} className="spin" /> : <Search size={16} />} Ara
       </button>
-      <button type="button" className="secondary" disabled={disabled || !!working} onClick={locate}>
+      {allowLocate && <button type="button" className="secondary" disabled={disabled || !!working} onClick={locate}>
         {working === 'locate' ? <Loader2 size={16} className="spin" /> : <LocateFixed size={16} />} Konumum
-      </button>
+      </button>}
     </div>
     {place && <small className="place-chosen">Seçilen: {place}</small>}
     {results?.length > 0 && <ul className="place-results" aria-label="Yer arama sonuçları">

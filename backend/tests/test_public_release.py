@@ -168,7 +168,7 @@ def test_saved_room_keeps_names_not_locations(production, monkeypatch):
         assert other.post("/groups/open", headers=oh, json={"key": "x" * 43}).status_code == 404
         reopened = other.post("/groups/open", headers=oh, json={"key": key}).json()
         assert reopened["name"] == "Cumartesi" and reopened["join"] is None
-        assert reopened["seats"] == [{"name": "Ayşe", "ready": False, "travel_mode": "transit"}]
+        assert reopened["seats"] == [{"name": "Ayşe", "ready": False, "travel_mode": "transit", "managed": False}]
         # The member comes back with the token on their device, even before the host opens it.
         group_invites.groups.clear(); group_invites.hosts.clear()
         back = guest.post("/groups/guest", headers=gh, json={"token": a["token"]}).json()
@@ -192,6 +192,44 @@ def test_saved_room_keeps_names_not_locations(production, monkeypatch):
         assert guest.post("/groups/join", headers=gh, json={"join": r2["join"], "name": "Ali"}).status_code == 404
         with get_conn() as conn:
             assert conn.execute("SELECT COUNT(*) FROM saved_rooms").fetchone()[0] == 0
+
+
+def test_host_adds_people_and_saved_room_keeps_only_their_names(production):
+    from app.services import group_invites
+    with client(production) as host, client(production) as guest, client(production) as stranger:
+        hh, gh, sh = headers(host), headers(guest), headers(stranger)
+        assert stranger.post("/groups/add", headers=sh, json={"name": "Ali"}).status_code == 404
+        room = host.post("/groups", headers=hh, json={"room": True, "name": "Aile"}).json()
+        a = guest.post("/groups/join", headers=gh, json={"join": room["join"], "name": "Ayşe"}).json()
+        assert host.post("/groups/add", headers=hh, json={"name": "  "}).status_code == 422
+        assert host.post("/groups/add", headers=hh, json={"name": "Dede", "travel_mode": "plane"}).status_code == 422
+        added = host.post("/groups/add", headers=hh, json={"name": " Babaanne ", "travel_mode": "driving"}).json()
+        assert [(s["name"], s["managed"], s["ready"]) for s in added["seats"]] == [("Ayşe", False, False), ("Babaanne", True, False)]
+        # The host enters only the points of people they added; members keep control of their own.
+        assert host.post("/groups/place", headers=hh, json={"seat": 1, "location": {"lat": 39.9, "lng": 32.8}}).status_code == 403
+        assert host.post("/groups/place", headers=hh, json={"seat": 3, "location": {"lat": 39.9, "lng": 32.8}}).status_code == 404
+        placed = host.post("/groups/place", headers=hh, json={"seat": 2, "location": {"lat": 39.95, "lng": 32.75}, "travel_mode": "transit"}).json()
+        assert placed["seats"][1]["ready"] and placed["seats"][1]["travel_mode"] == "transit"
+        guest.post("/groups/guest", headers=gh, json={"token": a["token"], "action": "locate", "location": {"lat": 39.92, "lng": 32.85}})
+        points = host.post("/groups/locations", headers=hh).json()
+        assert [(p["label"], p["lat"]) for p in points] == [("Ayşe", 39.92), ("Babaanne", 39.95)]
+        key = host.post("/groups/save", headers=hh, json={"name": "Aile"}).json()["owner_key"]
+        with get_conn() as conn:
+            stored = [tuple(r) for r in conn.execute("SELECT name, travel_mode, managed FROM saved_room_members ORDER BY position")]
+            dump = json.dumps([list(r) for r in conn.execute("SELECT * FROM saved_room_members")])
+        assert stored == [("Ayşe", None, 0), ("Babaanne", "transit", 1)] and "39.95" not in dump
+        cleared = host.post("/groups/place", headers=hh, json={"seat": 2, "location": None}).json()
+        assert not cleared["seats"][1]["ready"]
+        # Next meeting: names come back, points do not; the host can add someone else this time.
+        assert host.delete("/groups/mine", headers=hh).status_code == 204
+        group_invites.groups.clear(); group_invites.hosts.clear()
+        reopened = host.post("/groups/open", headers=hh, json={"key": key}).json()
+        assert [(s["name"], s["managed"], s["ready"]) for s in reopened["seats"]] == [("Ayşe", False, False), ("Babaanne", True, False)]
+        again = host.post("/groups/add", headers=hh, json={"name": "Kuzen"}).json()
+        assert [s["name"] for s in again["seats"]] == ["Ayşe", "Babaanne", "Kuzen"]
+        for i in range(get_settings().public_max_participants - 3):
+            assert host.post("/groups/add", headers=hh, json={"name": f"K{i}"}).status_code == 200
+        assert host.post("/groups/add", headers=hh, json={"name": "Fazla"}).status_code == 409
 
 
 def test_place_search_one_geocoding_call_and_typed_place_parse(production, monkeypatch):

@@ -133,7 +133,8 @@ function MobileApp({ appearance, setAppearance, isDark }: { appearance: string; 
                 {person.place ? <Label secondary>{`Seçilen: ${person.place}`}</Label> : null}
                 {!m.hasScenario && m.config?.capabilities?.place_search_v1 && <PlaceSearch query={person.value} api={m.api} disabled={disabled || offline}
                   onPick={place => { m.setInput(current => ({ ...current, participants: current.participants.map((p, i) => i === index ? { ...p, value: `${place.lat},${place.lng}`, place: place.address && place.address !== place.name ? `${place.name}, ${place.address}` : place.name } : p) })); m.setParsed([]); }} />}
-                {!m.hasScenario && <Button label={locating === index ? 'Konum alınıyor' : `Konumumu ${person.label} için kullan`} icon={LocateFixed} tone="secondary" disabled={disabled} onPress={() => void useLocation(index)} />}
+                {/* Only the first person can be the one holding this phone; others' points are typed or searched. */}
+                {!m.hasScenario && index === 0 && <Button label={locating === index ? 'Konum alınıyor' : `Konumumu ${person.label} için kullan`} icon={LocateFixed} tone="secondary" disabled={disabled} onPress={() => void useLocation(index)} />}
                 <Label>{`${person.label} ulaşımı`}</Label><Segmented items={['Varsayılan', ...travelModes.map(x => x.label)]} disabled={disabled || m.hasScenario}
                   value={person.travel_mode ? travelModes.find(x => x.id === person.travel_mode)!.label : 'Varsayılan'}
                   onChange={label => { m.setInput({ ...m.input, participants: m.input.participants.map((p, i) => i === index ? { ...p, travel_mode: travelModes.find(x => x.label === label)?.id || '' } : p) }); m.setParsed([]); }} />

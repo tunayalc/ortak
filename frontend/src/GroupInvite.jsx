@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, DoorOpen, Save, Share2, Trash2, UserMinus, Users } from 'lucide-react'
+import { Copy, DoorOpen, Save, Share2, Trash2, UserMinus, UserPlus, Users } from 'lucide-react'
 import { api } from './api'
 import { PlacePicker, WeightSelect } from './LocationTools'
 import { travelModes } from './planner'
@@ -34,8 +34,33 @@ function ShareLink({ link, name, onNotice }) {
   </div>
 }
 
+/** Starting point the host enters for a person they added. Never the device location: it is not that person's. */
+function ManagedPlace({ seat, index, disabled, onPlace }) {
+  const [text, setText] = useState('')
+  if (seat.ready) return <div className="room-member-place">
+    <button type="button" className="secondary" disabled={disabled} onClick={() => onPlace(index, null, seat.travel_mode)}>{seat.name} için konumu değiştir</button>
+  </div>
+  return <div className="room-member-place">
+    <PlacePicker label={`${seat.name} nereden gelecek?`} value={text} disabled={disabled} allowLocate={false}
+      onChange={setText} onPick={item => onPlace(index, { lat: item.lat, lng: item.lng }, seat.travel_mode)} />
+  </div>
+}
+
+function AddMember({ disabled, onAdd }) {
+  const [name, setName] = useState(''), [mode, setMode] = useState('')
+  return <div className="room-add">
+    <label>Bağlantıyı açmayacak birini ekleyin<input placeholder="Kişinin adı" value={name} maxLength={40} disabled={disabled} onChange={e => setName(e.target.value)} /></label>
+    <label className="transport-select">Ulaşım<select value={mode} disabled={disabled} onChange={e => setMode(e.target.value)}>
+      <option value="">Varsayılan</option>{travelModes.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+    </select></label>
+    <button type="button" className="secondary" disabled={disabled || !name.trim()} onClick={() => { onAdd(name.trim(), mode); setName('') }}><UserPlus size={16} /> Kişi ekle</button>
+    <small>Bu kişinin konumunu siz girersiniz. Kayıtlı odada yalnızca adı kalır, konumu her buluşmada yeniden girilir.</small>
+  </div>
+}
+
 /** Host side of a room: create or reopen, share one link. Members add their own name and starting point;
- * the host only sets each member's weight. Ready members are synced into the search automatically. */
+ * the host only sets each member's weight. The host can also add people by name and enter their points.
+ * Ready members are synced into the search automatically. */
 export function RoomHost({ result, people, onSync, onWeight, disabled }) {
   const [room, setRoom] = useState(null), [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState('')
@@ -107,15 +132,20 @@ export function RoomHost({ result, people, onSync, onWeight, disabled }) {
           if (s.ready) readyIndex += 1
           const person = s.ready && people?.[readyIndex]?.label === s.name ? people[readyIndex] : null
           const index = readyIndex
-          return <div className="room-member" key={i}>
-            <div><strong>{s.name}</strong>
-              <span className={s.ready ? 'pass' : ''}>{s.ready ? 'Konum eklendi' : 'Konum bekleniyor'}{s.travel_mode ? ` · ${modeName(s.travel_mode)}` : ''}</span></div>
+          return <div key={i}><div className="room-member">
+            <div><strong>{s.name}</strong>{s.managed && <span className="room-badge">Siz eklediniz</span>}
+              <span className={s.ready ? 'pass' : ''}>{s.ready ? 'Konum eklendi' : s.managed ? 'Konumunu siz girin' : 'Konum bekleniyor'}{s.travel_mode ? ` · ${modeName(s.travel_mode)}` : ''}</span></div>
             {person && <WeightSelect name={s.name} value={person.delta_weight} onChange={value => onWeight(index, value)} />}
             {!room.choices.length && <button type="button" className="secondary icon-only" aria-label={`${s.name} kişisini odadan çıkar`} onClick={() => run(async () => setRoom(await api.removeMember(i + 1)))}><UserMinus size={16} /></button>}
+          </div>
+          {s.managed && !room.choices.length && !result && <ManagedPlace seat={s} index={i + 1} disabled={disabled || busy}
+            onPlace={(seat, location, mode) => run(async () => setRoom(await api.placeMember(seat, location, mode)))} />}
           </div>
         })}
         {room.seats.length > 0 && <small>Ağırlığı yüksek kişiye yakın yerler öne çıkar.</small>}
       </div>
+      {!room.choices.length && room.seats.length < room.capacity && <AddMember disabled={disabled || busy}
+        onAdd={(name, mode) => run(async () => setRoom(await api.addMember(name, mode)))} />}
       {ready < 2 && room.seats.length > 0 && <p className="privacy-note">Arama için en az iki kişinin konum eklemesi gerekiyor.</p>}
       {outdated && result && <div className="room-outdated"><p>Odaya yeni konum eklendi. Güncel konumlarla aramak için listeyi yenileyin; mevcut sonuçlar temizlenir.</p>
         <button type="button" className="secondary" onClick={() => run(sync)}>Konumları güncelle</button></div>}
@@ -130,7 +160,7 @@ export function RoomHost({ result, people, onSync, onWeight, disabled }) {
           setRooms(savedRooms()); setOpenedKey(saved.owner_key); setRoom(saved)
           setNotice('Oda kaydedildi. Aynı bağlantı sonraki buluşmalarda da çalışır; konumlar her seferinde yeniden eklenir.')
         })}><Save size={16} /> Odayı kaydet</button>
-        <small>Kayıtta oda adı ile üyelerin adları ve ulaşım tercihleri tutulur; konumlar tutulmaz. 90 gün kullanılmazsa silinir.</small>
+        <small>Kayıtta oda adı ile üyelerin (sizin eklediğiniz kişiler dahil) adları ve ulaşım tercihleri tutulur; konumlar tutulmaz. 90 gün kullanılmazsa silinir.</small>
       </div> : <div className="room-save">
         <label>Oda adı<input value={saveName} maxLength={40} onChange={e => setSaveName(e.target.value)} /></label>
         <button type="button" className="secondary" disabled={!saveName.trim() || saveName.trim() === room.name} onClick={() => run(async () => {

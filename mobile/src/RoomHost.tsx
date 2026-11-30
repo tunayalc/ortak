@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Share, View } from 'react-native';
-import { DoorOpen, Save, Settings, Share2, Trash2, UserMinus } from 'lucide-react-native';
-import { Button, Field, Heading, IconButton, Label, Notice, Stepper, styles } from './components';
+import { DoorOpen, Save, Settings, Share2, Trash2, UserMinus, UserPlus } from 'lucide-react-native';
+import { Button, Field, Heading, IconButton, Label, Notice, Segmented, Stepper, styles } from './components';
+import { PlaceSearch } from './PlaceSearch';
 import { makeParticipants, travelModes } from './domain';
 import { ApiError } from './api';
 import * as store from './roomStore';
@@ -12,7 +13,7 @@ const loadRooms = () => store.loadRooms(secureConsentStorage);
 const rememberRoom = (room: SavedRoom) => store.rememberRoom(room, secureConsentStorage);
 const renameRoom = (key: string, name: string) => store.renameRoom(key, name, secureConsentStorage);
 const forgetRoom = (key: string) => store.forgetRoom(key, secureConsentStorage);
-import type { Group, Participant } from './types';
+import type { Group, Participant, TravelMode } from './types';
 import type { Meeting } from './useMeeting';
 
 const modeName = (id?: string | null) => travelModes.find(m => m.id === id)?.label;
@@ -24,7 +25,19 @@ function confirm(title: string, message: string, action: string) {
   ]));
 }
 
-/** One shareable link: friends join with their own name and starting point; the host only sets weights. */
+/** Starting point the host enters for a person they added: typed and searched, never this phone's location. */
+function ManagedPlace({ m, seat, index, disabled, onPlace }: { m: Meeting; seat: Group['seats'][number]; index: number; disabled: boolean;
+  onPlace: (index: number, location: { lat: number; lng: number } | null, mode?: TravelMode | null) => void }) {
+  const [text, setText] = useState('');
+  if (seat.ready) return <Button label={`${seat.name} için konumu değiştir`} tone="secondary" disabled={disabled} onPress={() => onPlace(index, null, seat.travel_mode)} />;
+  return <View style={{ gap: 8 }}>
+    <Field label={`${seat.name} nereden gelecek?`} placeholder="Yer adı, ör. Ankara Kalesi" value={text} maxLength={200} editable={!disabled} onChangeText={setText} />
+    <PlaceSearch query={text} api={m.api} disabled={disabled} onPick={place => onPlace(index, { lat: place.lat, lng: place.lng }, seat.travel_mode)} />
+  </View>;
+}
+
+/** One shareable link: friends join with their own name and starting point; the host only sets weights.
+ * The host can also add someone by name who will not open the link, and enters that person's point. */
 export function RoomHost({ m }: { m: Meeting }) {
   const [room, setRoom] = useState<Group | null>(null);
   const [rooms, setRooms] = useState<SavedRoom[]>([]);
@@ -32,6 +45,7 @@ export function RoomHost({ m }: { m: Meeting }) {
   const [openedKey, setOpenedKey] = useState('');
   const [working, setWorking] = useState(false), [notice, setNotice] = useState('');
   const [settings, setSettings] = useState(false);
+  const [newName, setNewName] = useState(''), [newMode, setNewMode] = useState<TravelMode | ''>('');
   const busy = useRef(false), synced = useRef('');
   async function run(fn: () => Promise<void>) {
     if (busy.current || m.busy) return;
@@ -118,14 +132,26 @@ export function RoomHost({ m }: { m: Meeting }) {
       const index = room.seats.slice(0, i + 1).filter(x => x.ready).length - 1;
       const person = s.ready && people[index]?.label === s.name ? people[index] : null;
       return <View key={i} style={{ gap: 4 }}><View style={[styles.between, { gap: 8 }]}>
-        <View style={{ flex: 1 }}><Label>{s.name}</Label><Label secondary>{(s.ready ? 'Konum eklendi' : 'Konum bekleniyor') + (modeName(s.travel_mode) ? `, ${modeName(s.travel_mode)}` : '')}</Label></View>
+        <View style={{ flex: 1 }}><Label>{s.managed ? `${s.name} (siz eklediniz)` : s.name}</Label><Label secondary>{(s.ready ? 'Konum eklendi' : s.managed ? 'Konumunu siz girin' : 'Konum bekleniyor') + (modeName(s.travel_mode) ? `, ${modeName(s.travel_mode)}` : '')}</Label></View>
         {!room.choices.length && <IconButton label={`${s.name} kişisini odadan çıkar`} icon={UserMinus} disabled={disabled} onPress={() => void run(async () => setRoom(await m.api.removeMember(i + 1)))} />}
       </View>
+      {s.managed && !room.choices.length && !m.hasScenario && <ManagedPlace m={m} seat={s} index={i + 1} disabled={disabled}
+        onPlace={(seat, location, mode) => void run(async () => setRoom(await m.api.placeMember(seat, location, mode)))} />}
       {person && <Stepper label={`${s.name} ağırlığı`} min={0.5} max={2} step={0.5} suffix="×" value={person.delta_weight} disabled={disabled}
         onChange={delta_weight => m.setInput(current => ({ ...current, participants: current.participants.map((p, j) => j === index ? { ...p, delta_weight } : p) }))} />}
       </View>;
     })}
     {room.seats.length > 0 && <Label secondary>Ağırlığı yüksek kişiye yakın yerler öne çıkar.</Label>}
+    {!room.choices.length && room.seats.length < (room.capacity || 8) && <View style={{ gap: 8 }}>
+      <Field label="Bağlantıyı açmayacak birini ekleyin" placeholder="Kişinin adı" value={newName} maxLength={40} editable={!disabled} onChangeText={setNewName} />
+      <Segmented items={['Varsayılan', ...travelModes.map(x => x.label)]} disabled={disabled}
+        value={newMode ? travelModes.find(x => x.id === newMode)!.label : 'Varsayılan'}
+        onChange={label => setNewMode((travelModes.find(x => x.label === label)?.id || '') as TravelMode | '')} />
+      <Button label="Kişi ekle" icon={UserPlus} tone="secondary" disabled={disabled || !newName.trim()} onPress={() => void run(async () => {
+        setRoom(await m.api.addMember(newName.trim(), newMode)); setNewName(''); setNewMode('');
+      })} />
+      <Label secondary>Bu kişinin konumunu siz girersiniz. Kayıtlı odada yalnızca adı kalır, konumu her buluşmada yeniden girilir.</Label>
+    </View>}
     {ready < 2 && room.seats.length > 0 && <Notice>Arama için en az iki kişinin konum eklemesi gerekiyor.</Notice>}
     {outdated && m.hasScenario && <><Notice>Odaya yeni konum eklendi. Güncel konumlarla aramak için önce mevcut buluşmayı silin.</Notice></>}
     {!room.choices.length && results && results.recommendations.length >= 2 && <Button label="Sonuçları odada oylamaya aç" tone="secondary" disabled={disabled || m.resultsStale} onPress={() => void run(async () => {
@@ -145,7 +171,7 @@ export function RoomHost({ m }: { m: Meeting }) {
         setRooms(await loadRooms()); setOpenedKey(saved.owner_key || ''); setRoom(saved);
         setNotice('Oda kaydedildi. Aynı bağlantı sonraki buluşmalarda da çalışır; konumlar her seferinde yeniden eklenir.');
       })} />
-      <Label secondary>Kayıtta oda adı ile üyelerin adları ve ulaşım tercihleri tutulur; konumlar tutulmaz. 90 gün kullanılmazsa silinir.</Label>
+      <Label secondary>Kayıtta oda adı ile üyelerin (sizin eklediğiniz kişiler dahil) adları ve ulaşım tercihleri tutulur; konumlar tutulmaz. 90 gün kullanılmazsa silinir.</Label>
     </> : <>
       <Field label="Oda adı" value={saveName} maxLength={40} editable={!disabled} onChangeText={setSaveName} />
       <Button label="Adı değiştir" tone="secondary" disabled={disabled || !saveName.trim() || saveName.trim() === room.name} onPress={() => void run(async () => {

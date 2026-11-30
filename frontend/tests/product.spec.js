@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { acceptConsent, openMore } from './helpers.js'
+import { acceptConsent, openMore, openWish, openPeopleOptions } from './helpers.js'
 
 const runtime = { production: true, csrf_token: '', max_participants: 8, max_candidates: 3, max_k: 3, session_ttl_seconds: 7200, google_available: true, google_remaining_requests: 33, capabilities: { conditions_v1: true, plan_context_v1: true } }
 
@@ -9,8 +9,9 @@ async function previewPreference(page) {
     participant_proximity_weights: { 'user-1': 2, 'user-2': 1, 'user-3': 1 },
     min_rating: null, max_duration_minutes: null, explanation: 'Kurgusal test önerisi.', warnings: [], source: 'ollama', model: 'llama3:8b',
   } }))
-  await page.getByLabel('Seçim isteği').fill('Fiyat önemli; Kişi 1 iki kat önemli olsun.')
-  await page.getByRole('button', { name: 'Tercihi yorumla' }).click()
+  await openWish(page)
+  await page.getByLabel('İsteğiniz').fill('Fiyat önemli; Kişi 1 iki kat önemli olsun.')
+  await page.getByRole('button', { name: 'Öneri oluştur' }).click()
   await expect(page.getByText('Önerilen değerler', { exact: true })).toBeVisible()
 }
 
@@ -34,6 +35,7 @@ test('form, kişi sayısı ve kişi ağırlıkları', async ({ page }) => {
   await page.getByRole('button', { name: 'Konumları ben gireyim' }).click()
   await page.getByLabel('Kişi sayısı', { exact: true }).fill('4')
   await expect(page.getByLabel('Yer adı, link veya koordinat', { exact: true })).toHaveCount(4)
+  await openPeopleOptions(page)
   await expect(page.getByLabel('Katılımcı 4 ağırlığı')).toHaveValue('1')
   await page.getByLabel('Katılımcı 1 ağırlığı').selectOption('2')
   await expect(page.getByLabel('Katılımcı 1 ağırlığı')).toHaveValue('2')
@@ -102,8 +104,9 @@ test('model önerisi onay verilmeden değerleri değiştirmez', async ({ page })
     min_rating: 4, max_duration_minutes: null, explanation: 'Kurgusal test önerisi.', warnings: [], source: 'ollama', model: 'llama3:8b',
   } }))
   const sliders = page.locator('.criteria-sliders input')
-  await page.getByLabel('Seçim isteği').fill('Fiyat önemli; Kişi 1 iki kat önemli olsun.')
-  await page.getByRole('button', { name: 'Tercihi yorumla' }).click()
+  await openWish(page)
+  await page.getByLabel('İsteğiniz').fill('Fiyat önemli; Kişi 1 iki kat önemli olsun.')
+  await page.getByRole('button', { name: 'Öneri oluştur' }).click()
   await expect(page.getByText('Önerilen değerler', { exact: true })).toBeVisible()
   await expect(sliders.nth(1)).toHaveValue('33')
   await expect(page.getByLabel('Katılımcı 1 ağırlığı')).toHaveValue('1')
@@ -235,6 +238,7 @@ test('doğrulanan linkler koordinat olarak aktarılır ve delta değişince yeni
   await page.getByRole('button', { name: 'Konumları ben gireyim' }).click()
   const inputs = page.getByLabel('Yer adı, link veya koordinat', { exact: true })
   for (const input of await inputs.all()) await input.fill('https://www.google.com/maps?q=Ankara')
+  await openPeopleOptions(page)
   await page.getByLabel('Katılımcı 1 ağırlığı').selectOption('2')
   await page.getByRole('button', { name: 'Buluşma yerini bul', exact: true }).click()
   await expect(page.locator('.recommendation-card')).toHaveCount(3)
@@ -315,6 +319,7 @@ test('her kişi kendi ulaşım biçimini seçer ve istekte kişiye göre gider',
   await page.getByRole('button', { name: 'Konumları ben gireyim' }).click()
   const fields = page.getByLabel('Yer adı, link veya koordinat', { exact: true })
   await fields.nth(0).fill('39.92,32.85'); await fields.nth(1).fill('39.93,32.86'); await fields.nth(2).fill('39.94,32.87')
+  await page.locator('.participant-row .person-more > summary').first().click()
   await page.locator('.participant-row .transport-select select').first().selectOption('transit')
   await page.getByRole('button', { name: 'Buluşma yerini bul', exact: true }).click()
   await expect.poll(() => body?.participant_locations?.map(p => p.travel_mode)).toEqual(['transit', null, null])

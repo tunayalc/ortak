@@ -46,6 +46,7 @@ export type Recommendation = {
   constraint_status: { complete_route_matrix: boolean };
   score_breakdown: {
     rating_component: number; cost_component: number; proximity_component: number;
+    rating_norm: number; cost_norm: number; proximity_norm: number;
     proximity_contributions: Array<{ user_id: string; label: string; weight: number; distance_km: number }>;
   };
 };

@@ -1,6 +1,8 @@
 import {
   BarChart3,
   CheckCircle2,
+  ChevronDown,
+  CircleHelp,
   Clock3,
   DollarSign,
   ExternalLink,
@@ -29,12 +31,14 @@ import { api } from './api.js'
 import MeetingPlanner from './MeetingPlanner'
 import PlaceComparison from './PlaceComparison'
 import { RoomHost } from './GroupInvite'
-import { PlacePicker, WeightSelect } from './LocationTools'
+import { PlacePicker, WeightSelect, weightOptions } from './LocationTools'
+import { GuideArt, guideSeen, HowTo } from './HowTo'
 import { ConditionsEditor, ConditionsSummary, emptyConditions, StatusNotice, WorkflowNav } from './ui'
 import { checkedConditions, planSearchInput, rebalanceWeights, travelModes } from './planner'
 import { categories, MAX_CATEGORIES } from './catalog'
 
 const modeNames = Object.fromEntries(travelModes.map(mode => [mode.value, mode.label]))
+const weightName = value => weightOptions.find(([v]) => v === Number(value))?.[1] || `${value}×`
 const categoryGroups = [...new Set(categories.map(item => item.group))]
 
 const criteriaProfiles = [
@@ -231,7 +235,7 @@ function ScoreBar({ label, value }) {
     <div className="score-bar">
       <div>
         <span>{label}</span>
-        <strong>{Number(value || 0).toFixed(2)}</strong>
+        <strong>%{Math.round(Math.max(0, Math.min(1, value || 0)) * 100)} <small>{strength(value || 0)}</small></strong>
       </div>
       <div className="score-track">
         <i style={{ width: `${Math.max(0, Math.min(1, value || 0)) * 100}%` }} />
@@ -333,22 +337,27 @@ function LocationPanel({
                   onChange={(value) => { updateParticipant(index, 'value', value); updateParticipant(index, 'place', '') }}
                   onPick={(item) => { updateParticipant(index, 'value', `${item.lat},${item.lng}`); updateParticipant(index, 'place', item.address ? `${item.name} (${item.address})` : item.name) }}
                 />}
-                {manual && <div className="person-options">
-                  <label className="transport-select">
-                    Ulaşım
-                    <select value={participant.travel_mode || ''} onChange={(event) => updateParticipant(index, 'travel_mode', event.target.value)} disabled={Boolean(busy)}>
-                      <option value="">Varsayılan ({modeNames[travelMode]})</option>
-                      {travelModes.map((mode) => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
-                    </select>
-                  </label>
-                  <WeightSelect name={participant.label} value={participant.delta_weight} disabled={Boolean(busy)} onChange={(value) => updateParticipant(index, 'delta_weight', value)} />
-                </div>}
+                {manual && <details className="person-more">
+                  <summary><ChevronDown size={15} aria-hidden="true" /> Ulaşım ve öncelik
+                    <span>{modeNames[participant.travel_mode || travelMode]}{Number(participant.delta_weight ?? 1) !== 1 ? ` · ${weightName(participant.delta_weight)}` : ''}</span></summary>
+                  <div className="person-options">
+                    <label className="transport-select">
+                      Ulaşım
+                      <select value={participant.travel_mode || ''} onChange={(event) => updateParticipant(index, 'travel_mode', event.target.value)} disabled={Boolean(busy)}>
+                        <option value="">Varsayılan ({modeNames[travelMode]})</option>
+                        {travelModes.map((mode) => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
+                      </select>
+                    </label>
+                    <WeightSelect name={participant.label} value={participant.delta_weight} disabled={Boolean(busy)} onChange={(value) => updateParticipant(index, 'delta_weight', value)} />
+                  </div>
+                  <small>Önceliği yüksek kişiye yakın yerler öne çıkar.</small>
+                </details>}
                 {manual && parsed?.error && <div className="parse-status fail">{parsed.error}</div>}
               </div>
             )
           })}
         </div>
-        {manual && <p className="privacy-note">Ağırlığı yüksek kişiye yakın yerler öne çıkar. Konumlar yalnızca bu arama için kullanılır, kalıcı kaydedilmez.</p>}
+        {manual && <p className="privacy-note">Konumlar yalnızca bu arama için kullanılır, kalıcı kaydedilmez.</p>}
         <button type="button" className="link-button" onClick={() => chooseMode(inputMode === 'synthetic' ? 'manual' : 'sample')} disabled={Boolean(busy)}>
           {inputMode === 'synthetic' ? 'Kendi konumlarımı gireceğim' : 'Örnek konumlarla dene'}
         </button>
@@ -394,10 +403,6 @@ function PreferenceAssistant({
   setContextMode,
 }) {
   const available = health?.ai_ready === true || health?.ai_status === 'configured'
-  const modelName = {
-    'qwen2.5:3b': 'Qwen 2.5 3B',
-    'llama3:8b': 'Llama 3 8B',
-  }[health?.ai_model] || health?.ai_model
   const connectionStatus = {
     ready: 'Hazır',
     configured: 'Anahtar tanımlı; bağlantı henüz doğrulanmadı',
@@ -428,42 +433,48 @@ function PreferenceAssistant({
     ...current,
     participant_proximity_weights: { ...current.participant_proximity_weights, [id]: Number(value) },
   }))
+  const [open, setOpen] = useState(() => Boolean(text))
   return (
-    <section className="assistant-panel">
-      <div className="assistant-heading">
-        <Sparkles size={19} />
+    <details className="assistant-panel" open={open || Boolean(suggestion) || interpreting} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="assistant-heading">
+        <Sparkles size={19} aria-hidden="true" />
         <div>
-          <h4>Ya da isteğinizi yazın</h4>
-          <span role="status">{modelName && `${health.ai_provider === 'ollama' ? 'Yerel model' : 'Bulut modeli'}: ${modelName} - `}{connectionStatus}</span>
+          <h4>Kendi cümlenizle anlatın</h4>
+          <span>İsteğe bağlı. Yazdığınızdan bir öneri çıkar; uygulamadan önce siz onaylarsınız.</span>
         </div>
-        <button className="icon-button assistant-connection" title="Model bağlantısını yenile" aria-label="Model bağlantısını yenile" onClick={onCheckConnection} disabled={checkingConnection || Boolean(busy)}>
-          {checkingConnection ? <Loader2 size={17} className="spin" /> : <RefreshCcw size={17} />}
+        <ChevronDown size={18} className="summary-chevron" aria-hidden="true" />
+      </summary>
+      {!available && <div className="assistant-offline" role="status">
+        <span>{health ? 'Bu özellik şu anda kullanılamıyor; yukarıdaki seçeneklerle devam edebilirsiniz.' : 'Bağlantı kontrol ediliyor…'}</span>
+        <button className="secondary" title={connectionStatus} onClick={onCheckConnection} disabled={checkingConnection || Boolean(busy)}>
+          {checkingConnection ? <Loader2 size={16} className="spin" /> : <RefreshCcw size={16} />} Yeniden dene
         </button>
-      </div>
+      </div>}
       <div className="assistant-entry">
-        <label>Tercih bağlamı<select value={contextMode} onChange={e => setContextMode(e.target.value)}>
-          <option value="continue">Mevcut koşulları koru</option><option value="new">Yeni tercih isteği</option></select></label>
         <label>
-          Seçim isteği
+          İsteğiniz
           <textarea
             value={text}
             onChange={(event) => setText(event.target.value)}
-            placeholder="Fiyat önemli olsun; Kişi 1'e iki kat yakın olsun, puanı en az 4 olsun."
+            placeholder="Örn. Sakin ve uygun fiyatlı bir kafe olsun; Ayşe'ye biraz daha yakın olsun."
             maxLength={500}
             disabled={!available || Boolean(busy)}
           />
         </label>
+        <label className="assistant-keep">
+          <input type="checkbox" checked={contextMode === 'continue'} onChange={e => setContextMode(e.target.checked ? 'continue' : 'new')} />
+          Seçtiğim koşulları koru
+        </label>
         <button className="secondary" onClick={onInterpret} disabled={!available || Boolean(busy) || interpreting || text.trim().length < 5}>
           {interpreting ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
-          {interpreting ? 'Yorumlanıyor' : 'Tercihi yorumla'}
+          {interpreting ? 'Öneri hazırlanıyor' : 'Öneri oluştur'}
         </button>
       </div>
-      {interpreting && <StatusNotice kind="loading">Tercih yorumlanıyor; mevcut ayarlar korunuyor.</StatusNotice>}
+      {interpreting && <StatusNotice kind="loading">İsteğiniz yorumlanıyor; mevcut ayarlar korunuyor.</StatusNotice>}
       {suggestion && (
         <div className="assistant-review" aria-live="polite">
           <div className="review-title">
             <strong>Önerilen değerler</strong>
-            <span>{suggestion.source === 'ollama' ? 'Yerel model' : 'Bulut modeli'}: {suggestion.model}</span>
             <span>{suggestion.explanation}</span>
           </div>
           <ConditionsEditor prefix="Önerilen " value={suggestion.conditions} onChange={conditions => onChangeSuggestion(current => ({ ...current, conditions }))} />
@@ -504,7 +515,7 @@ function PreferenceAssistant({
           <p className="privacy-note">Konumlar modele gönderilmez. {reusesRoutes ? 'Mevcut rotalar kullanılır; yeni Google isteği gönderilmez.' : googleConfigured ? 'Yeni mekân ve rota araması Google API kullanım ücreti doğurabilir.' : 'Google bağlantısı doğrulanmadan gerçek Google sonucu gösterilmez.'}</p>
         </div>
       )}
-    </section>
+    </details>
   )
 }
 
@@ -691,7 +702,7 @@ function RecommendationCard({ item, selected, onSelect }) {
         <div className="score-pill" title="Tercihlerinize uyum">%{Math.round(item.score * 100)}<small>uyum</small></div>
       </button>
       <div className="card-footer">
-        <span className="card-hint">{selected ? 'Ayrıntılar yanda' : 'Ayrıntı için seçin'}</span>
+        <span className="card-hint">{selected ? 'Seçili' : ''}</span>
         <a className="button secondary" href={item.directions_url} target="_blank" rel="noreferrer">
           <ExternalLink size={16} />
           Yol tarifi
@@ -716,6 +727,24 @@ function GoogleAttribution({ candidate }) {
   )
 }
 
+const strength = value => value >= 0.75 ? 'güçlü' : value >= 0.5 ? 'iyi' : 'zayıf'
+
+/** One plain sentence instead of raw scores: what this place is good at for this group. */
+export function friendlyReason(selected) {
+  const b = selected.score_breakdown || {}
+  const criteriaMode = selected.decision_mode === 'criteria_delta'
+  const parts = [
+    [criteriaMode ? b.rating_norm ?? b.quality_norm : b.quality_norm, 'mekân puanı yüksek', 'puanı fena değil'],
+    [b.cost_norm, 'fiyatı uygun', 'fiyatı makul'],
+    [criteriaMode ? b.proximity_norm : b.focus_norm, 'herkese yakın', 'çoğu kişiye yakın'],
+  ].map(([value, high, mid]) => Number(value) >= 0.75 ? high : Number(value) >= 0.5 ? mid : null).filter(Boolean)
+  const spread = selected.t_max_minutes - Math.min(...selected.per_user.map(u => u.raw_duration_minutes))
+  const fair = spread <= 10 ? 'Yol süreleri birbirine yakın.' : `En uzun yol ${selected.t_max_minutes.toFixed(0)} dk.`
+  if (!parts.length) return `Seçtiğiniz tercihlere göre en dengeli seçenek. ${fair}`
+  const joined = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ve ${parts.at(-1)}` : parts[0]
+  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}. ${fair}`
+}
+
 function DetailPanel({ selected, response }) {
   if (!selected) return null
   const breakdown = selected.score_breakdown
@@ -730,7 +759,7 @@ function DetailPanel({ selected, response }) {
       <div className="detail-head">
         <span>{selected.rank}. öneri</span>
         <h2>{selected.candidate.name}</h2>
-        <p>{selected.explanation}</p>
+        <p>{friendlyReason(selected)}</p>
       </div>
 
       <section className="detail-section">
@@ -746,20 +775,22 @@ function DetailPanel({ selected, response }) {
             </div>
           ))}
         </div>
-        <p className="source-note">{selected.directions_note}</p>
+        <p className="source-note">Yol tarifi yalnızca mekânı açar; başlangıç noktanızı haritada siz seçersiniz.</p>
       </section>
 
       <section className="detail-section">
         <h3>Neden bu mekân?</h3>
-        <ScoreBar label="Puan etkisi" value={criteriaMode ? breakdown.rating_component : breakdown.quality_norm} />
-        <ScoreBar label="Fiyat uygunluğu" value={breakdown.cost_norm} />
-        <ScoreBar label="Kişilere yakınlık" value={criteriaMode ? breakdown.proximity_norm : breakdown.focus_norm} />
-        {!criteriaMode && <ScoreBar label="Rapor skoru" value={breakdown.report_score} />}
+        <ScoreBar label="Mekân puanı" value={criteriaMode ? breakdown.rating_norm ?? breakdown.rating_component : breakdown.quality_norm} />
+        <ScoreBar label="Fiyat" value={breakdown.cost_norm} />
+        <ScoreBar label="Herkese yakınlık" value={criteriaMode ? breakdown.proximity_norm : breakdown.focus_norm} />
         {costWeightUsed && costSource.includes('nötr') && <p className="source-note">Fiyat verisi bulunmadığı için maliyet bileşeni bu adayda 0.50 kabul edildi.</p>}
       </section>
 
       <details className="detail-section detail-more">
         <summary>Teknik ayrıntılar</summary>
+        <p className="source-note">{selected.explanation}</p>
+        <p className="source-note">{selected.directions_note}</p>
+        {!criteriaMode && <ScoreBar label="Rapor skoru" value={breakdown.report_score} />}
         {criteriaMode ? (
           <CriterionBars weights={selected.criterion_weights || response?.criterion_weights} />
         ) : (
@@ -889,6 +920,7 @@ export default function App() {
   const [engine, setEngine] = useState('places')
   const [transferringPlan, setTransferringPlan] = useState(false)
   const [planNotice, setPlanNotice] = useState('')
+  const [guideOpen, setGuideOpen] = useState(() => !guideSeen())
   const [theme, setTheme] = useState(() => {
     try {
       const saved = window.localStorage.getItem('ortak-theme')
@@ -1488,6 +1520,9 @@ export default function App() {
           </div>
         </div>
         <div className="header-actions">
+          <button className="theme-toggle" onClick={() => setGuideOpen(true)} title="Nasıl kullanılır?" aria-label="Nasıl kullanılır?">
+            <CircleHelp size={18} />
+          </button>
           <button
             className="theme-toggle"
             onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
@@ -1507,7 +1542,7 @@ export default function App() {
       <div hidden={engine !== 'places'} className="places-engine">
       <div className="page-intro">
         <h2>Mekân bul</h2>
-        <p>Herkese uygun buluşma yerini üç adımda bulun. Ne yapacağınıza karar vermediyseniz <button type="button" className="link-button inline" onClick={() => setEngine('plans')}>Buluşma planı oluştur</button>.</p>
+        <p>Herkese uygun buluşma yerini üç adımda bulun. <button type="button" className="link-button inline" onClick={() => setGuideOpen(true)}>Nasıl kullanılır?</button></p>
       </div>
       {planNotice && <StatusNotice kind="success">{planNotice}</StatusNotice>}
 
@@ -1642,7 +1677,7 @@ export default function App() {
           <div className="result-toolbar">
             <div>
               <h2>Önerilen yerler</h2>
-              <span>{response ? `${recommendations.length} öneri · ${counts.candidates} aday arasından` : 'Arama yapınca öneriler burada görünür.'}</span>
+              <span>{response ? `${recommendations.length} öneri · ${counts.candidates} aday arasından` : 'Henüz arama yapılmadı.'}</span>
             </div>
             <button className="secondary" onClick={() => refreshRecommendations()} disabled={!canReuseRoutes || Boolean(busy)}>
               <RefreshCcw size={16} />
@@ -1663,6 +1698,12 @@ export default function App() {
                   onSelect={(next) => setSelectedId(next.candidate.id)}
                 />
               ))
+            ) : !response ? (
+              <div className="empty-results first">
+                <GuideArt scene="result" className="empty-art" />
+                <strong>Öneriler burada görünecek</strong>
+                <span>Üç adımı doldurup “Buluşma yerini bul”a basın. Herkesin ne kadar yol gideceğini birlikte görürsünüz.</span>
+              </div>
             ) : response ? (
               <div className="empty-results">
                 <Route size={30} />
@@ -1676,7 +1717,7 @@ export default function App() {
       </section>
 
       <details className="research-tools">
-        <summary>Araştırma ayrıntıları (model, karşılaştırma, rapor)</summary>
+        <summary>Araştırma ayrıntıları</summary>
         <div className="tabs">
           {[
             ['recommendations', 'Öneri özeti'],
@@ -1708,6 +1749,7 @@ export default function App() {
         </div>
       </details>
       </div>
+      <HowTo open={guideOpen} onClose={() => setGuideOpen(false)} />
       <footer className="app-footer">
         <a href="/privacy.html" target="_blank" rel="noreferrer">Gizlilik</a>
         <a href="/terms.html" target="_blank" rel="noreferrer">Kullanım koşulları</a>

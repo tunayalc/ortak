@@ -17,7 +17,7 @@ export function getDeviceLocation() {
 
 /** Text field for a starting point: type a place name and search, use the device location, or paste a link.
  * The device location is offered only where it can be the user's own point (allowLocate). */
-export function PlacePicker({ label, value, place, onChange, onPick, disabled, allowLocate = true, placeholder = 'Ankara Kalesi, Google Maps linki veya 39.92,32.85' }) {
+export function PlacePicker({ label, value, place, onChange, onPick, disabled, allowLocate = true, placeholder = 'Ör. Ankara Kalesi ya da harita linki' }) {
   const [results, setResults] = useState(null)
   const [working, setWorking] = useState('')
   const [notice, setNotice] = useState('')

@@ -32,7 +32,7 @@ async (page) => {
     if (path === '/recommendations') {
       lastRecommendation = body;
       if (recommendFails) return fulfill(route, { detail: 'Test: geçici sunucu hatası.' }, 503);
-      return fulfill(route, { scenario, valid_alternatives: 3, criterion_weights: body.criterion_weights, recommendations: body.min_rating > 4.3 ? [] : candidates.map((candidate, i) => ({ rank: i + 1, candidate, score: 0.8 - i / 10, t_avg_minutes: 12, t_max_minutes: 18, directions_url: 'https://www.google.com/maps/dir/?api=1&destination=39.92,32.85&origin=private', cost_source: i ? 'google_price_level' : 'unknown', constraint_status: { complete_route_matrix: true }, per_user: people.map(p => ({ user_id: p.id, label: p.label, raw_duration_minutes: 12, distance_km: 1.5 })), score_breakdown: { rating_component: 0.2, cost_component: 0.3, proximity_component: 0.3, proximity_contributions: people.map(p => ({ user_id: p.id, label: p.label, weight: 1 / 3, distance_km: 1.2 })) } })) });
+      return fulfill(route, { scenario, valid_alternatives: 3, criterion_weights: body.criterion_weights, recommendations: body.min_rating > 4.3 ? [] : candidates.map((candidate, i) => ({ rank: i + 1, candidate, score: 0.8 - i / 10, t_avg_minutes: 12, t_max_minutes: 18, directions_url: 'https://www.google.com/maps/dir/?api=1&destination=39.92,32.85&origin=private', cost_source: i ? 'google_price_level' : 'unknown', constraint_status: { complete_route_matrix: true }, per_user: people.map(p => ({ user_id: p.id, label: p.label, raw_duration_minutes: 12, distance_km: 1.5 })), score_breakdown: { rating_component: 0.2, cost_component: 0.3, proximity_component: 0.3, rating_norm: 0.8, cost_norm: 0.6, proximity_norm: 0.9, proximity_contributions: people.map(p => ({ user_id: p.id, label: p.label, weight: 1 / 3, distance_km: 1.2 })) } })) });
     }
     if (path === '/locations/search') {
       check(body.query === 'Mogan Gölü', 'Place search sends only the typed text');
@@ -60,6 +60,16 @@ async (page) => {
   check(await page.getByRole('button', { name: 'Kabul et ve devam et' }).isDisabled(), 'Approval button is disabled until the notice is confirmed');
   await page.getByRole('checkbox', { name: /^Yukarıdaki bildirimin tamamını/ }).click();
   await page.getByRole('button', { name: 'Kabul et ve devam et' }).click();
+  // First launch: the how-to guide opens once; it can be skipped and reopened from the header.
+  await page.getByText('NASIL KULLANILIR? · 1/4', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'İleri', exact: true }).click();
+  check(await page.getByText('Kimler geliyor?', { exact: true }).last().isVisible(), 'Guide moves to the next step');
+  await page.getByRole('button', { name: 'Rehberi kapat', exact: true }).click();
+  await page.getByText(/^NASIL KULLANILIR\?/).waitFor({ state: 'detached' });
+  checks.push('Guide can be closed');
+  await page.getByRole('button', { name: 'Nasıl kullanılır?', exact: true }).click();
+  await page.getByRole('button', { name: 'Atla', exact: true }).click();
+  check(await page.evaluate(() => localStorage.getItem('ortak-guide')) === '1', 'Guide is remembered as seen, nothing else is stored');
   await page.getByRole('button', { name: 'Bağlantıyı yenile' }).waitFor();
   await page.getByRole('button', { name: 'Koyu temaya geç' }).click();
   check(await page.getByRole('button', { name: 'Açık temaya geç' }).isVisible(), 'Header theme control switches to dark');
@@ -92,6 +102,8 @@ async (page) => {
   await page.getByRole('checkbox', { name: 'Paintball ve macera sporları', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Bowling', exact: true }).click();
   check(await page.getByText('Mekân veya etkinlik türü (3/5)', { exact: true }).isVisible(), 'Several venue types can be selected');
+  check(await page.getByRole('radio', { name: 'Toplu taşıma', exact: true }).count() === 1, 'Per-person travel and weight stay folded away by default');
+  await page.getByRole('button', { name: 'Kişi 1 için ulaşım ve öncelik', exact: true }).click();
   await page.getByRole('radio', { name: 'Toplu taşıma', exact: true }).nth(1).click();
   await page.getByRole('textbox', { name: '1. kişinin konumu', exact: true }).fill('hatalı link');
   await page.getByRole('textbox', { name: '2. kişinin konumu', exact: true }).fill('39.93,32.86');
@@ -112,6 +124,8 @@ async (page) => {
   await page.getByRole('tab', { name: 'Tercihler', exact: true }).click();
   check(await page.getByRole('tab', { name: 'Tercihler', exact: true }).getAttribute('aria-selected') === 'true', 'Selected tab state is accessible');
   check(await page.getByRole('radio', { name: 'Dengeli', exact: true }).isChecked(), 'Selected criterion profile state is accessible');
+  check(await page.getByRole('textbox', { name: 'Buluşma tercihiniz' }).count() === 0, 'Free-text preferences are optional and folded away');
+  await page.getByRole('button', { name: 'Kendi cümlenizle anlatın', exact: true }).click();
   await page.getByRole('textbox', { name: 'Buluşma tercihiniz' }).fill('Fiyat önemli; Kişi 1 iki kat önemli.');
   check(await page.getByRole('checkbox', { name: /^Tercih metnimin/ }).count() === 0, 'No extra AI consent after the first-launch notice');
   await page.getByRole('button', { name: 'Tercih önerisi oluştur' }).click();
@@ -141,7 +155,8 @@ async (page) => {
   check(lastRecommendation.participant_proximity_weights['user-1'] === 2, 'Recommendation receives person delta');
   check(await page.getByText('Fiyat bilinmiyor; nötr kabul edildi.', { exact: true }).count() > 0, 'Unknown price clearly neutral');
   await page.getByRole('button', { name: 'Neden bu mekân?', exact: true }).first().click();
-  await page.getByText('Puan katkısı: 20.0', { exact: true }).first().waitFor();
+  await page.getByText('Mekân puanı yüksek, fiyatı makul ve herkese yakın. Yol süreleri birbirine yakın.', { exact: true }).first().waitFor();
+  check(await page.getByText('%80 güçlü', { exact: true }).count() > 0, 'Why-this-place shows plain percentages, not raw components');
   const routeCalls = counts['/routes/matrix'];
   await page.getByRole('tab', { name: 'Tercihler', exact: true }).click();
   const recalculated = page.waitForResponse(r => r.url().endsWith('/recommendations'));

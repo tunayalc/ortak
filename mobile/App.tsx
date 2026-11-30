@@ -4,7 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 import { useNetworkState } from 'expo-network';
-import { ArrowRight, CheckCheck, Flag, LocateFixed, MapPin, Moon, Navigation, RefreshCw, Share2, ShieldCheck, SlidersHorizontal, Sparkles, Star, Sun, Trash2, Users, X } from 'lucide-react-native';
+import { ArrowRight, CheckCheck, ChevronDown, ChevronUp, CircleHelp, Flag, LocateFixed, MapPin, Moon, Navigation, RefreshCw, Share2, ShieldCheck, SlidersHorizontal, Sparkles, Star, Sun, Trash2, Users, X } from 'lucide-react-native';
 import { Button, Consent, Field, Heading, IconButton, Label, Notice, Section, Segmented, Stepper, Text, ThemeContext, Toggle, WeightSlider, styles, useTheme } from './src/components';
 import { categories, destinationOnlyUrl, makeParticipants, MAX_CATEGORIES, normalizeWeights, priceLabel, profiles, rebalanceWeights, travelModes } from './src/domain';
 import { ConsentScreen } from './src/ConsentScreen';
@@ -16,6 +16,7 @@ import { MeetingPlanner } from './src/MeetingPlanner';
 import { PlaceComparison } from './src/PlaceComparison';
 import { RoomHost } from './src/RoomHost';
 import { PlaceSearch } from './src/PlaceSearch';
+import { GuideArt, guideSeen, HowTo, markGuideSeen } from './src/HowTo';
 import type { CriterionWeights, FeedbackReason, Recommendation } from './src/types';
 
 type Tab = 'Buluşma' | 'Tercihler' | 'Öneriler' | 'Gizlilik';
@@ -45,6 +46,11 @@ function MobileApp({ appearance, setAppearance, isDark }: { appearance: string; 
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [tab, engine]);
   useEffect(() => { if (m.error) scroll.current?.scrollTo({ y: 0, animated: false }); }, [m.error]);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [guide, setGuide] = useState(false);
+  useEffect(() => { void guideSeen(secureConsentStorage).then(seen => setGuide(!seen)); }, []);
+  const closeGuide = () => { setGuide(false); void markGuideSeen(secureConsentStorage); };
+  const [personMore, setPersonMore] = useState<number | null>(null);
+  const [wishOpen, setWishOpen] = useState(false);
   const [locating, setLocating] = useState<number | null>(null);
   const [entry, setEntry] = useState('Ben gireyim');
   const [advanced, setAdvanced] = useState(false);
@@ -95,6 +101,7 @@ function MobileApp({ appearance, setAppearance, isDark }: { appearance: string; 
       <View style={{ paddingHorizontal: 20, paddingVertical: 16, flexDirection: 'row', gap: 10, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: t.divider }}>
         <Image source={require('./assets/splash-icon.png')} style={{ width: 34, height: 34, borderRadius: 10 }} accessible={false} />
         <View style={{ flex: 1 }}><Text style={{ color: t.text, fontSize: 28, fontWeight: '400', letterSpacing: 0 }}>ORTAK</Text><Text style={{ color: t.secondary, fontSize: 12 }}>Buluşacağımız yer</Text></View>
+        <IconButton label="Nasıl kullanılır?" icon={CircleHelp} onPress={() => setGuide(true)} />
         <IconButton label={isDark ? 'Açık temaya geç' : 'Koyu temaya geç'} icon={isDark ? Sun : Moon} onPress={() => setAppearance(isDark ? 'Açık' : 'Koyu')} />
         <IconButton label="Bağlantıyı yenile" icon={RefreshCw} onPress={() => void m.refresh()} disabled={disabled || offline} />
       </View>
@@ -108,8 +115,7 @@ function MobileApp({ appearance, setAppearance, isDark }: { appearance: string; 
           <MeetingPlanner m={m} active={engine === 'Buluşma planı'} onTransferred={() => { setEngine('Mekân bul'); setTab('Buluşma'); }} />
           <View style={{ display: engine === 'Mekân bul' ? 'flex' : 'none' }}>
           {tab === 'Buluşma' && <>
-            <Section><Label>Henüz bir mekân fikriniz yok mu?</Label><Button label="Buluşma planı oluştur" icon={Sparkles} tone="secondary" onPress={() => setEngine('Buluşma planı')} /></Section>
-            <Section><Heading>1. Nerede, ne yapacaksınız?</Heading>
+            <Section><View style={styles.between}><Heading>1. Nerede, ne yapacaksınız?</Heading><MapPin color={t.accent} size={22} /></View>
               <Field label="Şehir" value={m.input.city} maxLength={80} editable={!disabled && !m.hasScenario} onChangeText={city => m.setInput({ ...m.input, city })} />
               <VenuePicker selected={m.input.categories?.length ? m.input.categories : [m.input.category]} disabled={disabled || m.hasScenario}
                 onChange={ids => m.setInput({ ...m.input, category: ids[0]!, categories: ids })} />
@@ -128,21 +134,30 @@ function MobileApp({ appearance, setAppearance, isDark }: { appearance: string; 
               {m.input.participants.map((person, index) => <View key={index} style={{ padding: 16, borderWidth: 1, borderColor: t.divider, borderRadius: 12, backgroundColor: t.accentTint, gap: 14 }}>
                 <Field label={`${index + 1}. kişinin adı`} value={person.label} maxLength={80} editable={!disabled && !m.hasScenario}
                   onChangeText={label => { m.setInput({ ...m.input, participants: m.input.participants.map((p, i) => i === index ? { ...p, label } : p) }); m.setParsed([]); }} />
-                <Field label={`${index + 1}. kişinin konumu`} placeholder="Yer adı (ör. Ankara Kalesi), harita linki veya enlem,boylam" value={person.value} autoCapitalize="none" maxLength={2048} editable={!disabled && !m.hasScenario}
+                <Field label={`${index + 1}. kişinin konumu`} placeholder="Ör. Ankara Kalesi ya da harita linki" value={person.value} autoCapitalize="none" maxLength={2048} editable={!disabled && !m.hasScenario}
                   onChangeText={value => { m.setInput({ ...m.input, participants: m.input.participants.map((p, i) => i === index ? { ...p, value, place: '' } : p) }); m.setParsed([]); }} />
                 {person.place ? <Label secondary>{`Seçilen: ${person.place}`}</Label> : null}
                 {!m.hasScenario && m.config?.capabilities?.place_search_v1 && <PlaceSearch query={person.value} api={m.api} disabled={disabled || offline}
                   onPick={place => { m.setInput(current => ({ ...current, participants: current.participants.map((p, i) => i === index ? { ...p, value: `${place.lat},${place.lng}`, place: place.address && place.address !== place.name ? `${place.name}, ${place.address}` : place.name } : p) })); m.setParsed([]); }} />}
                 {/* Only the first person can be the one holding this phone; others' points are typed or searched. */}
                 {!m.hasScenario && index === 0 && <Button label={locating === index ? 'Konum alınıyor' : `Konumumu ${person.label} için kullan`} icon={LocateFixed} tone="secondary" disabled={disabled} onPress={() => void useLocation(index)} />}
+                <Pressable accessibilityRole="button" accessibilityLabel={`${person.label} için ulaşım ve öncelik`} accessibilityState={{ expanded: personMore === index }} aria-expanded={personMore === index}
+                  onPress={() => setPersonMore(personMore === index ? null : index)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: 1, borderTopColor: t.divider, paddingTop: 10 }}>
+                  {personMore === index ? <ChevronUp size={17} color={t.primary} /> : <ChevronDown size={17} color={t.primary} />}
+                  <Text style={{ color: t.primary, fontWeight: '600', fontSize: 14, flex: 1 }}>Ulaşım ve öncelik</Text>
+                  <Text style={{ color: t.secondary, fontSize: 13 }}>{`${travelModes.find(x => x.id === (person.travel_mode || m.input.travelMode || 'driving'))?.label}${person.delta_weight !== 1 ? ` · ${person.delta_weight}×` : ''}`}</Text>
+                </Pressable>
+                {personMore === index && <>
                 <Label>{`${person.label} ulaşımı`}</Label><Segmented items={['Varsayılan', ...travelModes.map(x => x.label)]} disabled={disabled || m.hasScenario}
                   value={person.travel_mode ? travelModes.find(x => x.id === person.travel_mode)!.label : 'Varsayılan'}
                   onChange={label => { m.setInput({ ...m.input, participants: m.input.participants.map((p, i) => i === index ? { ...p, travel_mode: travelModes.find(x => x.label === label)?.id || '' } : p) }); m.setParsed([]); }} />
                 <Stepper label={`${person.label} ağırlığı`} min={0.5} max={2} step={0.5} suffix="×" value={person.delta_weight} disabled={disabled}
                   onChange={delta_weight => m.setInput({ ...m.input, participants: m.input.participants.map((p, i) => i === index ? { ...p, delta_weight } : p) })} />
+                <Label secondary>Ağırlığı yüksek kişiye yakın yerler öne çıkar.</Label>
+                </>}
                 {m.parsed[index]?.error ? <Notice error>{m.parsed[index]!.error}</Notice> : null}
               </View>)}
-              <Label secondary>Ağırlığı yüksek kişiye yakın yerler öne çıkar. Konumlar yalnızca bu arama için kullanılır ve en geç iki saatte sunucudan silinir.</Label>
+              <Label secondary>Konumlar yalnızca bu arama için kullanılır ve en geç iki saatte sunucudan silinir.</Label>
               </>}
             </Section>
             <Section><Button label="3. Tercihlere geç" icon={ArrowRight} onPress={() => setTab('Tercihler')} disabled={disabled} />
@@ -151,7 +166,8 @@ function MobileApp({ appearance, setAppearance, isDark }: { appearance: string; 
           </>}
 
           {tab === 'Tercihler' && <>
-            <Section><Heading>Neye önem veriyorsunuz?</Heading>
+            <Section><View style={styles.between}><Heading>Neye önem veriyorsunuz?</Heading><SlidersHorizontal color={t.accent} size={22} /></View>
+              <Label secondary>Bir seçenek seçin; sonra “Buluşma yeri bul”a basın.</Label>
               <Segmented items={profiles.map(p => p.label)} disabled={disabled} value={profiles.find(p => JSON.stringify(p.weights) === JSON.stringify(m.preferences.weights))?.label || ''}
                 onChange={label => m.setPreferences({ ...m.preferences, weights: { ...profiles.find(p => p.label === label)!.weights } })} />
               <WeightSummary weights={m.preferences.weights} />
@@ -169,11 +185,19 @@ function MobileApp({ appearance, setAppearance, isDark }: { appearance: string; 
               <Label secondary>Fiyat seviyesi gerçek bir TL tutarı değildir. Yol süreleri her kişinin seçtiği ulaşım biçimine göredir; kişi ağırlıkları yalnızca yakınlık tercihini değiştirir.</Label>
               </>}
             </Section>
-            <Section><View style={styles.between}><Heading>Ya da isteğinizi yazın</Heading><Sparkles color={t.primary} size={22} /></View>
-              <Label secondary>{m.health?.ai_ready ? `Sunucudaki model: ${m.health.ai_model}` : 'Yapay zekâ hazır değilse manuel tercihler kullanılabilir.'}</Label>
+            <Section>
+              <Pressable accessibilityRole="button" accessibilityLabel="Kendi cümlenizle anlatın" accessibilityState={{ expanded: wishOpen || !!m.suggestion }} aria-expanded={wishOpen || !!m.suggestion}
+                onPress={() => setWishOpen(!wishOpen)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 12, backgroundColor: t.accentTint }}>
+                <Sparkles color={t.primary} size={22} />
+                <View style={{ flex: 1, gap: 2 }}><Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Kendi cümlenizle anlatın</Text>
+                  <Text style={{ color: t.secondary, fontSize: 13, lineHeight: 18 }}>İsteğe bağlı. Yazdığınızdan bir öneri çıkar; uygulamadan önce siz onaylarsınız.</Text></View>
+                {wishOpen || m.suggestion ? <ChevronUp color={t.secondary} size={20} /> : <ChevronDown color={t.secondary} size={20} />}
+              </Pressable>
+              {(wishOpen || m.suggestion) && <>
+              {m.health?.ai_ready === false && <Notice>Bu özellik şu anda kullanılamıyor; yukarıdaki seçeneklerle devam edebilirsiniz.</Notice>}
               <Field label="Buluşma tercihiniz" multiline numberOfLines={4} maxLength={500} value={m.text} editable={!disabled} onChangeText={m.setText}
-                placeholder="Fiyat önemli; Kişi 1'e iki kat yakın olsun." style={{ minHeight: 112, textAlignVertical: 'top' }} />
-              <Label secondary>Metin sunucudaki Llama ile işlenir; konum, kimlik veya ödeme bilgisi yazmayın.</Label>
+                placeholder="Örn. Sakin ve uygun fiyatlı bir kafe olsun." style={{ minHeight: 112, textAlignVertical: 'top' }} />
+              <Label secondary>Konum, kimlik veya ödeme bilgisi yazmayın.</Label>
               <Button label="Tercih önerisi oluştur" icon={Sparkles} tone="secondary" onPress={() => void m.interpret()} disabled={disabled || offline || !m.config || m.health?.ai_ready === false} />
               {m.suggestion && <View style={{ borderLeftWidth: 3, borderLeftColor: t.accent, paddingLeft: 16, gap: 14 }}>
                 <Heading>Öneriyi incele</Heading><Label secondary>Bu değerler henüz uygulanmadı.</Label>
@@ -187,6 +211,7 @@ function MobileApp({ appearance, setAppearance, isDark }: { appearance: string; 
                 <View style={styles.between}><Button label="Vazgeç" icon={X} tone="secondary" onPress={() => m.setSuggestion(null)} disabled={disabled} /><IconButton label="Yapay zekâ önerisini bildir" icon={Flag} onPress={() => setReportOpen(true)} disabled={disabled} /></View>
               </View>}
               <Label secondary>Built with Meta Llama 3</Label>
+              </>}
             </Section>
             <Section><SearchButton m={m} disabled={disabled || offline} onPress={() => void search()} /></Section>
           </>}
@@ -194,7 +219,12 @@ function MobileApp({ appearance, setAppearance, isDark }: { appearance: string; 
           {tab === 'Öneriler' && <Section>
             <View style={styles.between}><Heading>Buluşma seçenekleri</Heading><MapPin color={t.accent} size={22} /></View>
             {m.resultsStale && m.results ? <Notice>Tercihler değişti; sonuçlar güncellenene kadar önceki sıralama gösteriliyor.</Notice> : null}
-            {!m.results && <Label secondary>{m.hasScenario ? 'Arama henüz tamamlanmadı. Başarılı rotalar korunur; yeniden denemede eksikler tamamlanır.' : 'Henüz öneri yok.'}</Label>}
+            {!m.results && (m.hasScenario ? <Label secondary>Arama henüz tamamlanmadı. Başarılı rotalar korunur; yeniden denemede eksikler tamamlanır.</Label>
+              : <View style={{ alignItems: 'center', gap: 8, padding: 18, borderRadius: 16, backgroundColor: t.accentTint }}>
+                <GuideArt scene="result" width={260} />
+                <Text style={{ color: t.text, fontSize: 17, fontWeight: '600' }}>Öneriler burada görünecek</Text>
+                <Text style={{ color: t.secondary, fontSize: 14, lineHeight: 21, textAlign: 'center' }}>Kişileri ve tercihleri girip “Buluşma yeri bul”a basın. Herkesin ne kadar yol gideceğini birlikte görürsünüz.</Text>
+              </View>)}
             {m.results && m.results.recommendations.length === 0 ? <Notice>Bu filtrelere uygun mekân bulunamadı. Tercihlerden puan veya süre sınırını değiştirebilirsiniz.</Notice> : null}
             {m.results && <PlaceComparison key={m.results.scenario.id} items={m.results.recommendations} />}
             {m.results?.recommendations.map(result => <ResultCard key={result.candidate.id} result={result} isDark={isDark} openUrl={openUrl} onError={m.setError} />)}
@@ -228,6 +258,7 @@ function MobileApp({ appearance, setAppearance, isDark }: { appearance: string; 
         </Pressable>)}
       </View>
     </View>
+    <HowTo visible={guide} onClose={closeGuide} />
     <Confirmation visible={confirmDelete} title="Buluşma verileri silinsin mi?" onClose={() => setConfirmDelete(false)}>
       <Label>Kişi konumları, tercihler ve sonuçlar bu cihazdan temizlenecek. Kayıtlı buluşma varsa sunucudan da silinecek.</Label>
       <Button label="Verileri sil" icon={Trash2} tone="danger" onPress={() => { setConfirmDelete(false); void m.remove(); }} />
@@ -267,7 +298,7 @@ function ResultCard({ result: r, isDark, openUrl, onError }: { result: Recommend
     catch { onError('Paylaşım açılamadı.'); }
   };
   return <View style={{ gap: 14, padding: 16, backgroundColor: t.surface, borderRadius: 10, borderWidth: 1, borderColor: r.rank === 1 ? t.primary : t.divider }}>
-    <View style={styles.between}><Text style={{ color: t.accent, fontWeight: '700', fontSize: 13 }}>{r.rank === 1 ? 'İlk tercih' : `${r.rank}. seçenek`}</Text><Label>{(r.score * 100).toFixed(1)} / 100</Label></View>
+    <View style={styles.between}><Text style={{ color: t.accent, fontWeight: '700', fontSize: 13 }}>{r.rank === 1 ? 'İlk tercih' : `${r.rank}. seçenek`}</Text><Label>{`%${Math.round(r.score * 100)} uyum`}</Label></View>
     <Heading>{r.candidate.name}</Heading><Label secondary>{r.candidate.address}</Label>
     <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><Star color={t.warning} size={17} /><Label>{r.candidate.rating > 0 ? r.candidate.rating.toFixed(1) : 'Puan bilinmiyor'}, {r.candidate.review_count} değerlendirme</Label></View>
     <Label>{priceLabel(r.candidate.price_level)}</Label>
@@ -280,13 +311,35 @@ function ResultCard({ result: r, isDark, openUrl, onError }: { result: Recommend
     <View style={{ borderTopWidth: 1, borderTopColor: t.divider, paddingTop: 12, gap: 12 }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Neden bu mekân?" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => setExpanded(!expanded)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: t.primary, fontSize: 15, fontWeight: '600' }}>Neden bu mekân?</Text></Pressable>
       {expanded && <>
-        <Label>Puan katkısı: {(r.score_breakdown.rating_component * 100).toFixed(1)}</Label>
-        <Label>Fiyat katkısı: {(r.score_breakdown.cost_component * 100).toFixed(1)}</Label>
-        <Label>Yakınlık katkısı: {(r.score_breakdown.proximity_component * 100).toFixed(1)}</Label>
-        {r.score_breakdown.proximity_contributions.map(p => <Label key={p.user_id}>{p.label}: yakınlıkta %{Math.round(p.weight * 100)} ağırlık, {p.distance_km.toFixed(1)} km kuş uçuşu</Label>)}
+        <Label>{friendlyReason(r)}</Label>
+        <ScoreLine label="Mekân puanı" value={r.score_breakdown.rating_norm} />
+        <ScoreLine label="Fiyat" value={r.score_breakdown.cost_norm} />
+        <ScoreLine label="Herkese yakınlık" value={r.score_breakdown.proximity_norm} />
+        <Label secondary>{`Kuş uçuşu uzaklık: ${r.score_breakdown.proximity_contributions.map(p => `${p.label} ${p.distance_km.toFixed(1)} km`).join(', ')}`}</Label>
       </>}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}><Button label="Yol tarifi" icon={Navigation} onPress={openDirections} /></View><IconButton label={`${r.candidate.name} hedefini paylaş`} icon={Share2} onPress={() => void share()} /></View>
     </View>
+  </View>;
+}
+
+/** One plain sentence instead of raw score components. */
+export function friendlyReason(r: Recommendation) {
+  const b = r.score_breakdown;
+  const parts = ([[b.rating_norm, 'mekân puanı yüksek', 'puanı fena değil'], [b.cost_norm, 'fiyatı uygun', 'fiyatı makul'], [b.proximity_norm, 'herkese yakın', 'çoğu kişiye yakın']] as const)
+    .map(([value, high, mid]) => value >= 0.75 ? high : value >= 0.5 ? mid : null).filter(Boolean) as string[];
+  const spread = r.t_max_minutes - Math.min(...r.per_user.map(u => u.raw_duration_minutes));
+  const fair = spread <= 10 ? 'Yol süreleri birbirine yakın.' : `En uzun yol ${r.t_max_minutes.toFixed(0)} dk.`;
+  if (!parts.length) return `Seçtiğiniz tercihlere göre en dengeli seçenek. ${fair}`;
+  const joined = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ve ${parts[parts.length - 1]}` : parts[0]!;
+  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}. ${fair}`;
+}
+
+function ScoreLine({ label, value }: { label: string; value: number }) {
+  const t = useTheme();
+  const v = Math.max(0, Math.min(1, value || 0));
+  return <View style={{ gap: 6 }} accessible accessibilityLabel={`${label} yüzde ${Math.round(v * 100)}`}>
+    <View style={styles.between}><Label secondary>{label}</Label><Text style={{ color: t.text, fontWeight: '600', fontSize: 14 }}>{`%${Math.round(v * 100)} ${v >= 0.75 ? 'güçlü' : v >= 0.5 ? 'iyi' : 'zayıf'}`}</Text></View>
+    <View style={{ height: 8, borderRadius: 4, backgroundColor: t.divider, overflow: 'hidden' }}><View style={{ width: `${v * 100}%`, height: 8, backgroundColor: t.primary, borderRadius: 4 }} /></View>
   </View>;
 }
 

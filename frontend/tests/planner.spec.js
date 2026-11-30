@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
   await acceptConsent(page)
   await page.route('**/api/health', route => route.fulfill({ json: { ai_ready: true, ai_model: 'llama3:8b', google_configured: false } }))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Buluşma planı oluştur', exact: true }).click()
+  await page.getByRole('navigation', { name: 'ORTAK bölümleri' }).getByRole('button', { name: 'Buluşma planı' }).click()
 })
 
 test('plan is independently usable; optional transfer does not launch paid search', async ({ page }, testInfo) => {

@@ -67,9 +67,11 @@ Bu kayıt mağaza kabulü veya canlı mobil uçtan uca başarı belgesi değildi
 ## Arayüz Kabulü
 
 `mobile/tests/ui-smoke.cjs`, yerel Expo önizlemesini Playwright üzerinden
-sınar. Tekrarlı çağrılar dahil 52 doğrulama; bunlar 52 bağımsız native cihaz testi
+sınar. Tekrarlı çağrılar dahil 58 doğrulama; bunlar 58 bağımsız native cihaz testi
 olarak yorumlanmamalıdır.
 
+- İlk açılışta dört adımlı “Nasıl kullanılır?” rehberi bir kez açılır; atlanabilir, başlıktaki düğmeyle yeniden açılır. Cihazda yalnızca görüldü bilgisi tutulur.
+- Kişi başına ulaşım/öncelik ve serbest metin tercihi varsayılan olarak katlıdır; sonuç açıklaması ham bileşenler yerine yüzde ve düz cümleyle gösterilir.
 - Hatalı konum yeni senaryo oluşturmaz ve ilgili kişi işaretlenir; geçerli koordinat ikinci geocode'a gitmez.
 - Oda adıyla kurulur; üyeler kendi adı ve konumuyla katılır, yönetici yalnızca ağırlıkları seçer. Hazır üyeler aramaya kendiliğinden eklenir; kayıtlı oda cihazda bağlantısıyla tutulur.
 - Yer adıyla arama yalnızca yazılan metni gönderir; seçilen yer koordinata çevrilir ve adı gösterilir.

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { acceptConsent, openMore } from './helpers.js'
+import { acceptConsent, openMore, openWish } from './helpers.js'
 
 const conditions = { budget_limit: { amount: 2000, scope: 'group', currency: 'TRY' }, excluded_categories: ['museum'], required_features: [] }
 const proposal = { source: 'ollama', model: 'llama3:8b', warnings: [], questions: [],
@@ -92,13 +92,14 @@ test('venue Llama delay allows manual controls; stale response is discarded', as
     criterion_weights: { rating: 34, cost: 70, proximity: 33 }, participant_proximity_weights: { 'user-1': 1, 'user-2': 1, 'user-3': 1 },
     min_rating: null, max_duration_minutes: null, source: 'ollama', model: 'llama3:8b', explanation: 'Test', warnings: [],
   } }) })
-  await page.getByLabel('Seçim isteği').fill('Fiyat önemli olsun.')
-  await page.getByRole('button', { name: 'Tercihi yorumla' }).click()
-  await expect(page.getByText('Tercih yorumlanıyor; mevcut ayarlar korunuyor.')).toBeVisible()
+  await openWish(page)
+  await page.getByLabel('İsteğiniz').fill('Fiyat önemli olsun.')
+  await page.getByRole('button', { name: 'Öneri oluştur' }).click()
+  await expect(page.getByText('İsteğiniz yorumlanıyor; mevcut ayarlar korunuyor.')).toBeVisible()
   await page.getByRole('button', { name: /Puan öncelikli/ }).click()
   await expect(page.locator('.criteria-sliders input').first()).toHaveValue('60')
   release()
-  await expect(page.getByRole('button', { name: 'Tercihi yorumla' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Öneri oluştur' })).toBeEnabled()
   await expect(page.getByText('Önerilen değerler', { exact: true })).toHaveCount(0)
 })
 
@@ -111,7 +112,7 @@ test('absolute session expiry removes private inputs and results', async ({ page
   await page.clock.fastForward(2100)
   await expect(page.locator('.recommendation-card')).toHaveCount(0)
   await expect(page.getByRole('alert')).toContainText('Oturum süresi doldu')
-  await expect(page.getByLabel('Seçim isteği')).toHaveValue('')
+  await expect(page.getByLabel('İsteğiniz')).toHaveValue('')
 })
 
 test('unknown price keeps the budget and entered costs reuse routes', async ({ page }) => {
@@ -135,8 +136,9 @@ test('older backend cannot silently discard conditions or context', async ({ pag
   await page.reload()
   let mutations = 0
   page.on('request', r => { if (r.method() === 'POST') mutations++ })
-  await page.getByLabel('Seçim isteği').fill('Fiyat önemli olsun')
-  await page.getByRole('button', { name: 'Tercihi yorumla' }).click()
+  await openWish(page)
+  await page.getByLabel('İsteğiniz').fill('Fiyat önemli olsun')
+  await page.getByRole('button', { name: 'Öneri oluştur' }).click()
   await expect(page.getByRole('alert')).toContainText('Sunucu bağlamı koruyan')
   await openMore(page)
   await page.getByText('Kesin koşullar ve TL bütçesi', { exact: true }).click()

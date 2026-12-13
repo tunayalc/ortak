@@ -4,13 +4,13 @@
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_API_BASE_URL": "https://158.180.36.171.nip.io/api" }
+      "env": { "EXPO_PUBLIC_API_BASE_URL": "https://ortak.web.tr/api" }
     },
     "simulator": { "extends": "preview", "ios": { "simulator": true } },
     "production": {
       "autoIncrement": true,
       "android": { "buildType": "app-bundle" },
-      "env": { "EXPO_PUBLIC_API_BASE_URL": "https://158.180.36.171.nip.io/api" }
+      "env": { "EXPO_PUBLIC_API_BASE_URL": "https://ortak.web.tr/api" }
     }
   }
 }

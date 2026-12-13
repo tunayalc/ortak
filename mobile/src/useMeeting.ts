@@ -7,7 +7,8 @@ import { planSearchInput, type PlanHandoff } from './planner';
 import type { FeedbackReason, Health, ParsedLocation, Preferences, RecommendationResponse, RuntimeConfig, SearchInput, Suggestion } from './types';
 
 const labels: Record<Progress, string> = { parse: 'Konumlar doğrulanıyor', scenario: 'Buluşma hazırlanıyor', candidates: 'Mekânlar aranıyor', routes: 'Yol süreleri hesaplanıyor', recommend: 'Öneriler sıralanıyor' };
-const base = process.env.EXPO_PUBLIC_API_BASE_URL || 'https://158.180.36.171.nip.io/api';
+// The domain, not the server's IP, so the server can move without an app update.
+const base = process.env.EXPO_PUBLIC_API_BASE_URL || 'https://ortak.web.tr/api';
 
 export function useMeeting() {
   const [api] = useState(() => createApi(base, fetch, Date.now, __DEV__));
